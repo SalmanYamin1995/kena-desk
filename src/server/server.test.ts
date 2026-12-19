@@ -76,6 +76,16 @@ describe("applying entries", () => {
     const badDate = { ...sale("p"), at: "yesterday-ish" };
     expect(await statuses([bad, badDate, put("p")])).toEqual(["rejected", "rejected", "applied"]);
   });
+  it("never lets one bad entry hold up the queue", async () => {
+    const huge = put("p") as Extract<Op, { type: "product.put" }>;
+    huge.data.product.sku = "x".repeat(5000);
+    const hole = { ...sale("p"), data: { sale: { id: "h", invoice: "i", lines: [null], totals: { total: 1 } } } } as unknown as Op;
+    expect(await statuses([huge, hole, null as unknown as Op, put("q")])).toEqual(["rejected", "rejected", "rejected", "applied"]);
+  });
+  it("treats a broken database as down, not as a bad entry", async () => {
+    const broken: Db = { ...db, tx: () => Promise.reject(Object.assign(new Error("relation does not exist"), { code: "42P01" })) };
+    await expect(applyOps(broken, "T1", [put("p")])).rejects.toThrow("relation");
+  });
   it("accepts a sale of a product it never got", async () => {
     expect(await statuses([sale("ghost")])).toEqual(["applied"]);
   });

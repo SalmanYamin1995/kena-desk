@@ -7,17 +7,20 @@ class Invalid extends Error {}
 function check(ok: unknown, what: string): asserts ok {
   if (!ok) throw new Invalid(`Invalid entry: ${what}.`);
 }
-const text = (v: unknown, what: string) => (check(typeof v === "string" && v, what), v as string);
+const text = (v: unknown, what: string) => (check(typeof v === "string" && v && v.length <= 500, what), v as string);
 const int = (v: unknown, what: string) => (check(Number.isInteger(v), what), v as number);
 
 function rejection(error: unknown): string | null {
   if (error instanceof Invalid) return error.message;
+  // A missing or half-shaped field.
+  if (error instanceof TypeError || error instanceof RangeError) return "Invalid entry.";
   const { code, constraint } = error as { code?: string; constraint?: string };
   if (constraint === "products_barcode") return "Barcode is already used by another product.";
   if (constraint === "products_sku") return "SKU is already used by another product.";
   if (constraint === "sales_invoice_key") return "Invoice number is already used by another sale.";
-  // Postgres classes 22 (bad data) and 23 (constraint).
-  return code?.startsWith("22") || code?.startsWith("23") ? (error as Error).message : null;
+  // Postgres classes 22 (bad data), 23 (constraint) and 54 (too large) fail every time.
+  // Anything else may be the database itself, so the till keeps the entry.
+  return /^(22|23|54)/.test(code ?? "") ? "The database would not accept this entry." : null;
 }
 
 async function move(db: Db, opId: string, productId: string, delta: number) {
@@ -114,7 +117,7 @@ async function apply(db: Db, till: string, op: Op) {
 export async function applyOps(db: Db, till: string, ops: Op[]): Promise<OpResult[]> {
   const results: OpResult[] = [];
   for (const op of ops) {
-    const id = String(op?.id ?? "");
+    const id = String((op as Op | null)?.id ?? "");
     try {
       const status = await db.tx(async (t) => {
         check(id && op.v === 1 && op.data, "format");
