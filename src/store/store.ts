@@ -2,7 +2,8 @@ import { create } from "zustand";
 import * as db from "@/lib/local/db";
 import { cartTotals, settle } from "@/lib/pricing";
 import { CUSTOMERS, SEED_PRODUCTS } from "@/lib/seed";
-import type { OpBody } from "@/lib/sync/ops";
+import type { SetupInfo } from "@/lib/sync/api";
+import { type OpBody, rebase } from "@/lib/sync/ops";
 import type { CartLine, Discount, HeldCart, Paisa, Product, Sale, Shift, Tender } from "@/lib/types";
 
 export type { HeldCart };
@@ -21,6 +22,14 @@ interface State {
   pastShifts: Shift[];
   seq: number;
   till: db.Till | null;
+  deviceId: string | null;
+
+  /** This browser's id, saved before it is first sent so a lost reply cannot lock the till out. */
+  ensureDeviceId: () => Promise<string>;
+  /** Takes the server's answer to a key. Rejects a different till while entries are waiting. */
+  finishSetup: (key: string, info: SetupInfo) => Promise<void>;
+  /** Shows the server's catalogue with unsent changes on top. */
+  applyCatalog: (revision: number, products: Product[]) => Promise<void>;
 
   /** Loads this till's saved data, creating it on first run. */
   hydrate: () => Promise<void>;
@@ -72,6 +81,7 @@ const initial = () => ({
   pastShifts: [] as Shift[],
   seq: 0,
   till: null as db.Till | null,
+  deviceId: null as string | null,
 });
 
 /** Cash the drawer should hold: float, plus cash kept from sales, minus cash refunded. */
@@ -103,6 +113,7 @@ function validate(products: Product[], draft: ProductDraft, selfId?: string, cur
 interface Change<T> {
   result: T;
   patch?: Partial<State>;
+  clear?: boolean;
   sales?: Sale[];
   ops?: OpBody[];
 }
@@ -112,12 +123,12 @@ const productPut = ({ stock: _, ...product }: Product): OpBody => ({ type: "prod
 export const useStore = create<State>()((set, get) => {
       let queue: Promise<unknown> = Promise.resolve();
       /** Runs one change at a time, saving it before showing it. */
-      const mutate = <T,>(plan: () => Change<T>): Promise<T> => {
+      const mutate = <T,>(plan: () => Change<T> | Promise<Change<T>>): Promise<T> => {
         const run = queue.then(async () => {
-          const { result, patch, sales, ops } = plan();
+          const { result, patch, clear, sales, ops } = await plan();
           if (patch) {
             const { sales: _, ...kv } = patch;
-            await db.commit({ kv: kv as Partial<db.Kv>, sales, ops });
+            await db.commit({ clear, kv: kv as Partial<db.Kv>, sales, ops });
             set(patch);
           }
           return result;
@@ -137,6 +148,43 @@ export const useStore = create<State>()((set, get) => {
 
       return {
         ...initial(),
+
+        ensureDeviceId: () =>
+          mutate(() => {
+            const deviceId = get().deviceId ?? uid();
+            return { result: deviceId, patch: { deviceId } };
+          }),
+        finishSetup: (key, info) =>
+          mutate(async () => {
+            const { till, deviceId, seq } = get();
+            const first = !till;
+            const [pending, attention] = first ? [[], []] : await Promise.all([db.pendingOps(), db.rejected()]);
+            if (till && till.code !== info.code && (pending.length || attention.length))
+              throw new Error(`This till has entries waiting under ${till.code}. Use a key for ${till.code}.`);
+            await db.raiseOpSeq(info.lastOpSeq);
+            const next: db.Till = { code: info.code, key, deviceId: deviceId!, revision: info.revision };
+            const patch: Partial<State> = {
+              till: next,
+              products: rebase(info.products, pending, attention),
+              // A different till starts from its own numbering.
+              seq: till && till.code !== info.code ? info.lastInvoiceSeq : Math.max(first ? 0 : seq, info.lastInvoiceSeq),
+            };
+            if (!first) return { result: undefined, patch };
+            const shift = newShift("Cashier 1", 5000_00);
+            return {
+              result: undefined,
+              clear: true,
+              patch: { ...patch, shift, pastShifts: [], sales: [], cart: [], held: [], cleared: [] },
+              ops: [{ type: "shift.open", data: { shift } }],
+            };
+          }),
+        applyCatalog: (revision, products) =>
+          mutate(async () => {
+            const { till } = get();
+            if (!till) return { result: undefined };
+            const [pending, attention] = await Promise.all([db.pendingOps(), db.rejected()]);
+            return { result: undefined, patch: { products: rebase(products, pending, attention), till: { ...till, revision } } };
+          }),
 
         hydrate: async () => {
           const { kv, sales } = await db.load();

@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { BarChart3, Package, Receipt, ShoppingCart, UserRound } from "lucide-react";
 import { useStore } from "@/store/store";
+import { SyncStatus } from "./SyncStatus";
 
 const LINKS = [
   { href: "/", label: "Point of sale", icon: ShoppingCart },
@@ -39,6 +40,7 @@ export function SideNav() {
         ))}
       </nav>
       <div className="shrink-0 space-y-1 border-t border-line p-3 text-xs text-muted">
+        <SyncStatus />
         <p className="flex items-center justify-center gap-2 lg:justify-start" title={status}>
           <span className={`size-2 shrink-0 rounded-full ${open ? "bg-emerald-500" : "bg-amber-500"}`} />
           <span className="max-lg:sr-only">{status}</span>

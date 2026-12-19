@@ -4,8 +4,10 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { X } from "lucide-react";
 import { useStore } from "@/store/store";
+import { startSync, useSync } from "@/store/sync";
 import { useUi } from "@/store/ui";
 import { ReceiptDialog } from "./receipt/ReceiptDialog";
+import { SetupScreen } from "./SetupScreen";
 import { SideNav } from "./SideNav";
 
 export const focusScan = () => {
@@ -39,6 +41,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const path = usePathname();
   const receiptId = useUi((s) => s.receiptId);
+  const setUp = useStore((s) => Boolean(s.till));
+  const { state: syncState, setupOpen, setSetupOpen } = useSync();
 
   useEffect(() => {
     void claimRegister()
@@ -46,6 +50,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         if (!mine) return setProblem("The register is already open in another tab.");
         await useStore.getState().hydrate();
         setReady(true);
+        startSync();
       })
       .catch((error) => {
         console.error(error);
@@ -55,6 +60,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      // The setup screen has no register behind it.
+      if (!useStore.getState().till || (useSync.getState().state === "setup" && useSync.getState().setupOpen)) return;
       const ui = useUi.getState();
       const modalOpen = ui.paymentOpen || ui.receiptId !== null || document.querySelector("dialog[open]") !== null;
       if (["F2", "F4", "F8", "F9"].includes(e.key)) {
@@ -80,6 +87,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   }, [path, router]);
 
   if (!ready) return <p className="p-6 text-sm text-muted">{problem || "Opening the register…"}</p>;
+
+  if (!setUp) return <SetupScreen />;
+  if (syncState === "setup" && setupOpen) return <SetupScreen onClose={() => setSetupOpen(false)} />;
 
   return (
     <div className="flex h-dvh">

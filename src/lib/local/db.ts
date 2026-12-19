@@ -23,6 +23,8 @@ export interface Kv {
 }
 
 export interface Commit {
+  /** Drop all sales and entries first: the demo data a till held before its setup. */
+  clear?: boolean;
   kv?: Partial<Kv>;
   sales?: Sale[];
   ops?: OpBody[];
@@ -101,8 +103,9 @@ export async function load(): Promise<{ kv: Partial<Kv>; sales: Sale[] }> {
   };
 }
 
-export function commit({ kv = {}, sales = [], ops = [] }: Commit): Promise<void> {
+export function commit({ clear, kv = {}, sales = [], ops = [] }: Commit): Promise<void> {
   return write(async (tx) => {
+    if (clear) for (const name of ["sales", "outbox", "attention"] as const) await tx.objectStore(name).clear();
     for (const [key, value] of Object.entries(kv)) await tx.objectStore("kv").put(value, key);
     for (const sale of sales) await tx.objectStore("sales").put(sale);
     for (const body of ops) {
