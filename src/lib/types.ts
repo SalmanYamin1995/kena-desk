@@ -85,3 +85,10 @@ export interface Shift {
   countedCash: Paisa | null;
   expectedCash: Paisa | null;
 }
+
+export interface HeldCart {
+  id: string;
+  at: string;
+  customer: string;
+  lines: CartLine[];
+}
