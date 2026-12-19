@@ -19,17 +19,38 @@ const isTyping = (t: EventTarget | null, key: string) =>
   // A dropdown only needs letters for type-ahead; digits there are a scan.
   (t.isContentEditable || ["INPUT", "TEXTAREA"].includes(t.tagName) || (t.tagName === "SELECT" && !/^[0-9]$/.test(key)));
 
+let claimed: Promise<boolean> | null = null;
+
+/** Only one tab may run the register, so two copies never overwrite each other. */
+function claimRegister() {
+  return (claimed ??= new Promise<boolean>((resolve) => {
+    if (!navigator.locks) return resolve(true);
+    void navigator.locks.request("kena-desk-register", { ifAvailable: true }, (lock) => {
+      resolve(Boolean(lock));
+      // Held until this tab closes.
+      return lock ? new Promise<never>(() => {}) : undefined;
+    });
+  }));
+}
+
 export function AppShell({ children }: { children: React.ReactNode }) {
   const [ready, setReady] = useState(false);
+  const [problem, setProblem] = useState("");
   const router = useRouter();
   const path = usePathname();
   const receiptId = useUi((s) => s.receiptId);
 
   useEffect(() => {
-    void Promise.resolve(useStore.persist.rehydrate()).then(() => {
-      useStore.setState({}); // save the first shift so its start time survives a reload
-      setReady(true);
-    });
+    void claimRegister()
+      .then(async (mine) => {
+        if (!mine) return setProblem("The register is already open in another tab.");
+        await useStore.getState().hydrate();
+        setReady(true);
+      })
+      .catch((error) => {
+        console.error(error);
+        setProblem("Could not open the saved data on this device. Reload to try again.");
+      });
   }, []);
 
   useEffect(() => {
@@ -58,7 +79,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     return () => window.removeEventListener("keydown", onKey);
   }, [path, router]);
 
-  if (!ready) return <p className="p-6 text-sm text-muted">Opening the register…</p>;
+  if (!ready) return <p className="p-6 text-sm text-muted">{problem || "Opening the register…"}</p>;
 
   return (
     <div className="flex h-dvh">

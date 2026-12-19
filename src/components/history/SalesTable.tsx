@@ -5,7 +5,7 @@ import { Printer, Undo2 } from "lucide-react";
 import { taka } from "@/lib/money";
 import type { Sale } from "@/lib/types";
 import { useStore } from "@/store/store";
-import { useUi } from "@/store/ui";
+import { SAVE_FAILED, useUi } from "@/store/ui";
 import { Button } from "../ui";
 
 const methods = (s: Sale) =>
@@ -47,10 +47,14 @@ export function SalesTable({ sales }: { sales: Sale[] }) {
                     className="w-36"
                     disabled={shiftClosed}
                     onBlur={() => setConfirming(null)}
-                    onClick={() => {
+                    onClick={async () => {
                       if (confirming !== s.id) return setConfirming(s.id);
                       setConfirming(null);
-                      if (refund(s.id)) notify(`${s.invoice} refunded. Stock returned.${s.tender.card || s.tender.mfs ? " Reverse the card or mobile amount on its terminal." : ""}`);
+                      try {
+                        if (await refund(s.id)) notify(`${s.invoice} refunded. Stock returned.${s.tender.card || s.tender.mfs ? " Reverse the card or mobile amount on its terminal." : ""}`);
+                      } catch {
+                        notify(SAVE_FAILED, { tone: "error" });
+                      }
                     }}
                   >
                     <Undo2 size={15} /> {confirming === s.id ? "Confirm refund" : "Refund"}

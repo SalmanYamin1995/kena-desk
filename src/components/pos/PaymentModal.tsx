@@ -31,6 +31,8 @@ export function PaymentModal() {
   const [cardRef, setCardRef] = useState("");
   const [mfsProvider, setProvider] = useState(PROVIDERS[0]);
   const [mfsRef, setMfsRef] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [failed, setFailed] = useState(false);
 
   const { total } = cartTotals(cart);
   const amounts = { cash: read(text.cash), card: read(text.card), mfs: read(text.mfs) };
@@ -72,17 +74,25 @@ export function PaymentModal() {
     document.getElementById(`pay-${left[0]}`)?.focus();
   }
 
-  function submit(e: React.FormEvent) {
+  async function submit(e: React.FormEvent) {
     e.preventDefault();
-    if (!ready) return;
-    const sale = completeSale(tender, {
-      cardRef: tender.card ? cardRef.trim() : "",
-      mfsProvider: tender.mfs ? mfsProvider : "",
-      mfsRef: tender.mfs ? mfsRef.trim() : "",
-    });
-    closePayment();
-    if (sale) showReceipt(sale.id);
-    else notify("Sale not completed. Check the shift and stock levels.", { tone: "error" });
+    if (!ready || saving) return;
+    setSaving(true);
+    setFailed(false);
+    try {
+      const sale = await completeSale(tender, {
+        cardRef: tender.card ? cardRef.trim() : "",
+        mfsProvider: tender.mfs ? mfsProvider : "",
+        mfsRef: tender.mfs ? mfsRef.trim() : "",
+      });
+      closePayment();
+      if (sale) showReceipt(sale.id);
+      else notify("Sale not completed. Check that the shift is open.", { tone: "error" });
+    } catch (e) {
+      console.error(e);
+      setFailed(true);
+      setSaving(false);
+    }
   }
 
   return (
@@ -185,7 +195,8 @@ export function PaymentModal() {
 
         <div className="border-t border-line p-5">
           {error && <p role="alert" className="mb-2 text-sm font-medium text-danger">{error}</p>}
-          <Button type="submit" variant="primary" className="h-14 w-full text-lg font-semibold" disabled={!ready}>
+          {failed && <p role="alert" className="mb-2 text-sm font-medium text-danger">Could not save the sale. It was not completed.</p>}
+          <Button type="submit" variant="primary" className="h-14 w-full text-lg font-semibold" disabled={!ready || saving}>
             Complete sale <Kbd>Enter</Kbd>
           </Button>
         </div>

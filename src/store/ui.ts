@@ -32,6 +32,8 @@ interface UiState {
 
 let toastId = 0;
 
+export const SAVE_FAILED = "Could not save. Try again.";
+
 export const useUi = create<UiState>()((set, get) => ({
   query: "",
   category: "All",
@@ -49,17 +51,15 @@ export const useUi = create<UiState>()((set, get) => ({
     if (ok) set((s) => ({ flash: { productId, n: (s.flash?.n ?? 0) + 1 }, toast: null }));
     else {
       const p = store.products.find((x) => x.id === productId);
-      if (p) get().notify(p.stock ? `Only ${p.stock} of ${p.name} in stock.` : `${p.name} is out of stock.`, { tone: "error" });
+      if (p) get().notify(p.stock > 0 ? `Only ${p.stock} of ${p.name} in stock.` : `${p.name} is out of stock.`, { tone: "error" });
     }
     return ok;
   },
   openPayment: () => {
-    const { cart, shift, products } = useStore.getState();
+    const { cart, shift } = useStore.getState();
     const { notify } = get();
     if (!cart.length) return notify("Cart is empty. Scan an item first.", { tone: "error" });
     if (shift.closedAt) return notify("The shift is closed. Open one under Reports.", { tone: "error" });
-    const short = cart.find((l) => l.qty > (products.find((p) => p.id === l.productId)?.stock ?? 0));
-    if (short) return notify(`Not enough stock for ${short.name}. Adjust the cart.`, { tone: "error" });
     set({ paymentOpen: true, toast: null });
   },
   closePayment: () => set({ paymentOpen: false }),

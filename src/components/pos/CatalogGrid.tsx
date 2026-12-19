@@ -47,7 +47,7 @@ export function CatalogGrid() {
                   <button
                     type="button"
                     onClick={() => add(p.id)}
-                    className={`relative flex h-24 w-full flex-col overflow-hidden rounded-lg border bg-card p-3 text-left hover:-translate-y-0.5 hover:border-ink hover:shadow-md active:bg-accent-soft ${qty ? "border-accent" : "border-line"} ${p.stock ? "" : "opacity-55"}`}
+                    className={`relative flex h-24 w-full flex-col overflow-hidden rounded-lg border bg-card p-3 text-left hover:-translate-y-0.5 hover:border-ink hover:shadow-md active:bg-accent-soft ${qty ? "border-accent" : "border-line"} ${p.stock > 0 ? "" : "opacity-55"}`}
                   >
                     {flash?.productId === p.id && (
                       <span key={flash.n} className="animate-flash pointer-events-none absolute inset-0 rounded-lg border-2 border-accent bg-accent/15" />

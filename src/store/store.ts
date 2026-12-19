@@ -1,15 +1,11 @@
 import { create } from "zustand";
-import { createJSONStorage, persist, type StateStorage } from "zustand/middleware";
+import * as db from "@/lib/local/db";
 import { cartTotals, settle } from "@/lib/pricing";
 import { CUSTOMERS, SEED_PRODUCTS } from "@/lib/seed";
-import type { CartLine, Discount, Paisa, Product, Sale, Shift, Tender } from "@/lib/types";
+import type { OpBody } from "@/lib/sync/ops";
+import type { CartLine, Discount, HeldCart, Paisa, Product, Sale, Shift, Tender } from "@/lib/types";
 
-export interface HeldCart {
-  id: string;
-  at: string;
-  customer: string;
-  lines: CartLine[];
-}
+export type { HeldCart };
 
 export type ProductDraft = Omit<Product, "id">;
 export type PaymentRefs = Pick<Sale, "cardRef" | "mfsProvider" | "mfsRef">;
@@ -24,6 +20,10 @@ interface State {
   shift: Shift;
   pastShifts: Shift[];
   seq: number;
+  till: db.Till | null;
+
+  /** Loads this till's saved data, creating it on first run. */
+  hydrate: () => Promise<void>;
 
   /** False when stock does not allow another unit. */
   addToCart: (productId: string) => boolean;
@@ -37,20 +37,24 @@ interface State {
   recallCart: (id: string) => void;
   discardHeld: (id: string) => void;
 
-  completeSale: (tender: Tender, refs: PaymentRefs) => Sale | null;
-  refund: (saleId: string) => boolean;
+  // These reach the server, so they resolve only once saved and reject if the save fails.
+  /** Null when the sale is refused. */
+  completeSale: (tender: Tender, refs: PaymentRefs) => Promise<Sale | null>;
+  refund: (saleId: string) => Promise<boolean>;
 
-  /** Both return an error message, or "" when saved. */
-  addProduct: (draft: ProductDraft) => string;
-  updateProduct: (id: string, patch: Partial<ProductDraft>) => string;
-  removeProduct: (id: string) => void;
+  /** Both resolve to an error message, or "" when saved. */
+  addProduct: (draft: ProductDraft) => Promise<string>;
+  /** `shownStock` is the figure the user was editing; only the difference from it is applied. */
+  updateProduct: (id: string, patch: Partial<ProductDraft>, shownStock?: number) => Promise<string>;
+  removeProduct: (id: string) => Promise<void>;
 
-  closeShift: (countedCash: Paisa) => void;
-  openShift: (cashier: string, openingFloat: Paisa) => void;
+  closeShift: (countedCash: Paisa) => Promise<void>;
+  openShift: (cashier: string, openingFloat: Paisa) => Promise<void>;
+  /** Back to demo data in memory. */
   reset: () => void;
 }
 
-const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+const uid = () => crypto.randomUUID();
 
 const newShift = (cashier: string, openingFloat: Paisa): Shift => ({
   id: uid(), cashier, openingFloat, openedAt: new Date().toISOString(),
@@ -67,6 +71,7 @@ const initial = () => ({
   shift: newShift("Cashier 1", 5000_00),
   pastShifts: [] as Shift[],
   seq: 0,
+  till: null as db.Till | null,
 });
 
 /** Cash the drawer should hold: float, plus cash kept from sales, minus cash refunded. */
@@ -79,7 +84,7 @@ export function expectedCash(shift: Shift, sales: Sale[]): Paisa {
   }, shift.openingFloat);
 }
 
-function validate(products: Product[], draft: ProductDraft, selfId?: string): string {
+function validate(products: Product[], draft: ProductDraft, selfId?: string, currentStock?: number): string {
   if (!draft.name.trim()) return "Enter a product name.";
   if (!draft.sku.trim()) return "Enter an SKU.";
   if (!/^\d{4,14}$/.test(draft.barcode)) return "Barcode must be 4 to 14 digits.";
@@ -88,30 +93,60 @@ function validate(products: Product[], draft: ProductDraft, selfId?: string): st
   if (others.some((p) => p.sku.toLowerCase() === draft.sku.trim().toLowerCase())) return "SKU is already used by another product.";
   if (!(draft.price > 0)) return "Price must be above zero.";
   if (!(draft.vatRate >= 0 && draft.vatRate <= 100)) return "VAT must be between 0 and 100.";
-  if (!Number.isInteger(draft.stock) || draft.stock < 0) return "Stock must be a whole number, 0 or more.";
+  // Overselling across tills can leave stock below zero; saving it unchanged is fine.
+  if (!Number.isInteger(draft.stock) || (draft.stock < 0 && draft.stock !== currentStock)) return "Stock must be a whole number, 0 or more.";
   if (!Number.isInteger(draft.lowStockAt) || draft.lowStockAt < 0) return "Low-stock level must be a whole number, 0 or more.";
   return "";
 }
 
-const memory: StateStorage = { getItem: () => null, setItem: () => {}, removeItem: () => {} };
+/** What a finished action changes: screen state, sale records and entries for the server. */
+interface Change<T> {
+  result: T;
+  patch?: Partial<State>;
+  sales?: Sale[];
+  ops?: OpBody[];
+}
 
-export const useStore = create<State>()(
-  persist(
-    (set, get) => {
+const productPut = ({ stock: _, ...product }: Product): OpBody => ({ type: "product.put", data: { product } });
+
+export const useStore = create<State>()((set, get) => {
+      let queue: Promise<unknown> = Promise.resolve();
+      /** Runs one change at a time, saving it before showing it. */
+      const mutate = <T,>(plan: () => Change<T>): Promise<T> => {
+        const run = queue.then(async () => {
+          const { result, patch, sales, ops } = plan();
+          if (patch) {
+            const { sales: _, ...kv } = patch;
+            await db.commit({ kv: kv as Partial<db.Kv>, sales, ops });
+            set(patch);
+          }
+          return result;
+        });
+        queue = run.catch(() => {});
+        return run;
+      };
       const stockOf = (id: string) => get().products.find((p) => p.id === id)?.stock ?? 0;
       const patchLine = (id: string, patch: Partial<CartLine>) =>
         set((s) => ({ cart: s.cart.map((l) => (l.productId === id ? { ...l, ...patch } : l)) }));
       const moveStock = (lines: CartLine[], sign: 1 | -1) =>
-        set((s) => ({
-          products: s.products.map((p) => {
-            const line = lines.find((l) => l.productId === p.id);
-            return line ? { ...p, stock: p.stock + sign * line.qty } : p;
-          }),
-        }));
+        get().products.map((p) => {
+          const line = lines.find((l) => l.productId === p.id);
+          return line ? { ...p, stock: p.stock + sign * line.qty } : p;
+        });
       const snapshot = (): HeldCart => ({ id: uid(), at: new Date().toISOString(), customer: get().customer, lines: get().cart });
 
       return {
         ...initial(),
+
+        hydrate: async () => {
+          const { kv, sales } = await db.load();
+          if (!kv.products) {
+            const { products, shift, pastShifts, seq } = get();
+            await db.commit({ kv: { products, shift, pastShifts, seq } });
+          }
+          set({ ...initial(), ...(kv.products ? {} : { products: get().products, shift: get().shift }), ...kv, sales });
+          ready = true;
+        },
 
         addToCart: (id) => {
           const p = get().products.find((x) => x.id === id);
@@ -126,9 +161,12 @@ export const useStore = create<State>()(
           return true;
         },
         setQty: (id, qty) => {
-          const next = Math.min(Math.floor(qty), stockOf(id));
-          if (next <= 0) get().removeLine(id);
-          else patchLine(id, { qty: next });
+          const line = get().cart.find((l) => l.productId === id);
+          if (!line) return;
+          const wanted = Math.floor(qty);
+          if (wanted <= 0) get().removeLine(id);
+          // Reducing is always allowed, even if another till has since emptied the shelf.
+          else patchLine(id, { qty: wanted <= line.qty ? wanted : Math.min(wanted, Math.max(stockOf(id), line.qty)) });
         },
         setDiscount: (id, discount) => patchLine(id, { discount }),
         removeLine: (id) => set((s) => ({ cart: s.cart.filter((l) => l.productId !== id) })),
@@ -154,80 +192,121 @@ export const useStore = create<State>()(
         },
         discardHeld: (id) => set((s) => ({ held: s.held.filter((h) => h.id !== id) })),
 
-        completeSale: (tender, refs) => {
-          const { cart, customer, shift, seq } = get();
-          if (!cart.length || shift.closedAt) return null;
-          if (cart.some((l) => l.qty > stockOf(l.productId))) return null;
-          const totals = cartTotals(cart);
-          const result = settle(totals.total, tender);
-          if (!result.ok) return null;
-          const at = new Date();
-          const day = [at.getFullYear() % 100, at.getMonth() + 1, at.getDate()].map((n) => String(n).padStart(2, "0")).join("");
-          const sale: Sale = {
-            id: uid(),
-            invoice: `INV-${day}-${String(seq + 1).padStart(4, "0")}`,
-            at: at.toISOString(),
-            cashier: shift.cashier,
-            customer,
-            lines: cart,
-            totals,
-            tender,
-            change: result.change,
-            ...refs,
-            refundedAt: null,
-            refundShiftId: null,
-            shiftId: shift.id,
-          };
-          moveStock(cart, -1);
-          set((s) => ({ sales: [sale, ...s.sales], seq: seq + 1, cart: [], cleared: [], customer: CUSTOMERS[0] }));
-          return sale;
-        },
-        refund: (saleId) => {
-          const { shift, sales } = get();
-          const sale = sales.find((s) => s.id === saleId);
-          if (!sale || sale.refundedAt || shift.closedAt) return false;
-          moveStock(sale.lines, 1);
-          set({
-            sales: sales.map((s) => (s.id === saleId ? { ...s, refundedAt: new Date().toISOString(), refundShiftId: shift.id } : s)),
-          });
-          return true;
-        },
+        completeSale: (tender, refs) =>
+          mutate<Sale | null>(() => {
+            const { cart, customer, shift, seq, sales, till } = get();
+            if (!cart.length || shift.closedAt) return { result: null };
+            const totals = cartTotals(cart);
+            const paid = settle(totals.total, tender);
+            if (!paid.ok) return { result: null };
+            const at = new Date();
+            const day = [at.getFullYear() % 100, at.getMonth() + 1, at.getDate()].map((n) => String(n).padStart(2, "0")).join("");
+            const sale: Sale = {
+              id: uid(),
+              invoice: `INV-${till?.code ?? "T0"}-${day}-${String(seq + 1).padStart(4, "0")}`,
+              at: at.toISOString(),
+              cashier: shift.cashier,
+              customer,
+              lines: cart,
+              totals,
+              tender,
+              change: paid.change,
+              ...refs,
+              refundedAt: null,
+              refundShiftId: null,
+              shiftId: shift.id,
+            };
+            return {
+              result: sale,
+              patch: {
+                products: moveStock(cart, -1),
+                sales: [sale, ...sales],
+                seq: seq + 1,
+                cart: [],
+                cleared: [],
+                customer: CUSTOMERS[0],
+              },
+              sales: [sale],
+              ops: [{ type: "sale", data: { sale } }],
+            };
+          }),
+        refund: (saleId) =>
+          mutate<boolean>(() => {
+            const { shift, sales } = get();
+            const sale = sales.find((s) => s.id === saleId);
+            if (!sale || sale.refundedAt || shift.closedAt) return { result: false };
+            const at = new Date().toISOString();
+            const refunded = { ...sale, refundedAt: at, refundShiftId: shift.id };
+            const lines = sale.lines.map(({ productId, qty }) => ({ productId, qty }));
+            return {
+              result: true,
+              patch: { products: moveStock(sale.lines, 1), sales: sales.map((s) => (s.id === saleId ? refunded : s)) },
+              sales: [refunded],
+              ops: [{ type: "refund", data: { saleId, lines, at, shiftId: shift.id } }],
+            };
+          }),
 
-        addProduct: (draft) => {
-          const error = validate(get().products, draft);
-          if (!error) set((s) => ({ products: [...s.products, { ...draft, id: uid() }] }));
-          return error;
-        },
-        updateProduct: (id, patch) => {
-          const current = get().products.find((p) => p.id === id);
-          if (!current) return "Product not found.";
-          const next = { ...current, ...patch };
-          const error = validate(get().products, next, id);
-          if (!error) set((s) => ({ products: s.products.map((p) => (p.id === id ? next : p)) }));
-          return error;
-        },
-        removeProduct: (id) => {
-          set((s) => ({ products: s.products.filter((p) => p.id !== id) }));
-          get().removeLine(id);
-        },
+        addProduct: (draft) =>
+          mutate(() => {
+            const error = validate(get().products, draft);
+            if (error) return { result: error };
+            const product = { ...draft, id: uid() };
+            const ops: OpBody[] = [productPut(product)];
+            if (product.stock) ops.push({ type: "stock", data: { productId: product.id, delta: product.stock } });
+            return { result: "", patch: { products: [...get().products, product] }, ops };
+          }),
+        updateProduct: (id, patch, shownStock) =>
+          mutate(() => {
+            const current = get().products.find((p) => p.id === id);
+            if (!current) return { result: "Product not found." };
+            const shown = shownStock ?? current.stock;
+            const typed = { ...current, stock: shown, ...patch };
+            const error = validate(get().products, typed, id, shown);
+            if (error) return { result: error };
+            const delta = typed.stock - shown;
+            const next = { ...typed, stock: current.stock + delta };
+            const ops: OpBody[] = [productPut(next)];
+            if (delta) ops.push({ type: "stock", data: { productId: id, delta } });
+            return { result: "", patch: { products: get().products.map((p) => (p.id === id ? next : p)) }, ops };
+          }),
+        removeProduct: (id) =>
+          mutate(() => ({
+            result: undefined,
+            patch: { products: get().products.filter((p) => p.id !== id), cart: get().cart.filter((l) => l.productId !== id) },
+            ops: [{ type: "product.delete", data: { productId: id } }],
+          })),
 
-        closeShift: (countedCash) => {
-          const { shift, sales } = get();
-          if (shift.closedAt) return;
-          const closed = { ...shift, closedAt: new Date().toISOString(), countedCash, expectedCash: expectedCash(shift, sales) };
-          set((s) => ({ shift: closed, pastShifts: [closed, ...s.pastShifts] }));
+        closeShift: (countedCash) =>
+          mutate(() => {
+            const { shift, sales, pastShifts } = get();
+            if (shift.closedAt) return { result: undefined };
+            const closed = { ...shift, closedAt: new Date().toISOString(), countedCash, expectedCash: expectedCash(shift, sales) };
+            return {
+              result: undefined,
+              patch: { shift: closed, pastShifts: [closed, ...pastShifts] },
+              ops: [{ type: "shift.close", data: { shift: closed } }],
+            };
+          }),
+        openShift: (cashier, openingFloat) =>
+          mutate(() => {
+            if (!get().shift.closedAt) return { result: undefined };
+            const shift = newShift(cashier.trim() || "Cashier 1", openingFloat);
+            return { result: undefined, patch: { shift }, ops: [{ type: "shift.open", data: { shift } }] };
+          }),
+        reset: () => {
+          ready = false;
+          set(initial());
         },
-        openShift: (cashier, openingFloat) => {
-          if (get().shift.closedAt) set({ shift: newShift(cashier.trim() || "Cashier 1", openingFloat) });
-        },
-        reset: () => set(initial()),
       };
-    },
-    {
-      name: "kena-desk",
-      version: 1,
-      skipHydration: true,
-      storage: createJSONStorage(() => (typeof window === "undefined" ? memory : localStorage)),
-    },
-  ),
-);
+});
+
+/** Set once saved data is loaded, so demo data never overwrites it. */
+let ready = false;
+
+// The cart is not sent to the server, but it should survive a reload.
+useStore.subscribe((s, prev) => {
+  if (!ready) return;
+  if (s.cart === prev.cart && s.customer === prev.customer && s.held === prev.held && s.cleared === prev.cleared) return;
+  const { cart, customer, held, cleared } = s;
+  db.commit({ kv: { cart, customer, held, cleared } }).catch((error) => console.error("Could not save the cart", error));
+});

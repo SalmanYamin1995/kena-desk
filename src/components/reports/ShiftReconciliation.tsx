@@ -4,6 +4,7 @@ import { useState } from "react";
 import { parseTaka, taka } from "@/lib/money";
 import { expectedCash, useStore } from "@/store/store";
 import { Button } from "../ui";
+import { SAVE_FAILED, useUi } from "@/store/ui";
 
 const NOTES = [1000, 500, 200, 100, 50, 20, 10, 5, 2, 1];
 
@@ -15,6 +16,8 @@ const Variance = ({ value }: { value: number }) => (
 
 export function ShiftReconciliation() {
   const { shift, sales, pastShifts, closeShift, openShift } = useStore();
+  const notify = useUi((s) => s.notify);
+  const failed = () => notify(SAVE_FAILED, { tone: "error" });
   const [counts, setCounts] = useState<Record<number, string>>({});
   const [confirming, setConfirming] = useState(false);
   const [cashier, setCashier] = useState(shift.cashier);
@@ -34,8 +37,7 @@ export function ShiftReconciliation() {
           onSubmit={(e) => {
             e.preventDefault();
             if (floatValue === null) return;
-            openShift(cashier, floatValue);
-            setCounts({});
+            openShift(cashier, floatValue).then(() => setCounts({}), failed);
           }}
         >
           <p className="text-sm">Shift closed. <Variance value={(shift.countedCash ?? 0) - (shift.expectedCash ?? 0)} /></p>
@@ -76,8 +78,7 @@ export function ShiftReconciliation() {
             disabled={!counting}
             onClick={() => {
               if (!confirming) return setConfirming(true);
-              closeShift(counted);
-              setConfirming(false);
+              closeShift(counted).then(() => setConfirming(false), failed);
             }}
           >
             {confirming ? "Press again to close the shift" : "Close shift"}

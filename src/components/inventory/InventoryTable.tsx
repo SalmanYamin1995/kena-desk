@@ -8,7 +8,7 @@ import { CATEGORIES } from "@/lib/seed";
 import type { Category, Product } from "@/lib/types";
 import { matchProducts } from "@/lib/catalog";
 import { useStore } from "@/store/store";
-import { useUi } from "@/store/ui";
+import { SAVE_FAILED, useUi } from "@/store/ui";
 import { Button, Dialog, PageHeader, StockDot } from "../ui";
 
 export function InventoryTable() {
@@ -56,7 +56,7 @@ export function InventoryTable() {
                   <td className="num text-right">{taka(p.price)}</td>
                   <td className="num text-right">{p.vatRate}%</td>
                   <td className="num text-right">
-                    <span className="inline-flex items-center gap-2">{p.stock} <StockDot stock={p.stock} lowStockAt={p.lowStockAt} /></span>
+                    <span className="inline-flex items-center gap-2"><span className={p.stock < 0 ? "text-danger" : ""}>{p.stock}</span> <StockDot stock={p.stock} lowStockAt={p.lowStockAt} /></span>
                   </td>
                   <td className="text-right">
                     <Button className="w-11 px-0" aria-label={`Edit ${p.name}`} onClick={() => setEditing(p)}><Pencil size={15} /></Button>
@@ -102,7 +102,7 @@ function ProductForm({ product, onDone }: { product: Product | null; onDone: () 
     setF({ ...f, barcode: code });
   }
 
-  function save(e: React.FormEvent) {
+  async function save(e: React.FormEvent) {
     e.preventDefault();
     const draft = {
       name: f.name.trim(),
@@ -114,8 +114,13 @@ function ProductForm({ product, onDone }: { product: Product | null; onDone: () 
       stock: num(f.stock),
       lowStockAt: num(f.lowStockAt),
     };
-    const message = product ? updateProduct(product.id, draft) : addProduct(draft);
-    if (message) return setError(message);
+    try {
+      // `product` is as it was when the form opened, so only the typed difference in stock applies.
+      const message = product ? await updateProduct(product.id, draft, product.stock) : await addProduct(draft);
+      if (message) return setError(message);
+    } catch {
+      return setError(SAVE_FAILED);
+    }
     notify(product ? "Product saved." : "Product added.");
     onDone();
   }
@@ -158,9 +163,13 @@ function ProductForm({ product, onDone }: { product: Product | null; onDone: () 
           <Button
             variant="danger"
             className="w-full"
-            onClick={() => {
+            onClick={async () => {
               if (!confirming) return setConfirming(true);
-              removeProduct(product.id);
+              try {
+                await removeProduct(product.id);
+              } catch {
+                return setError(SAVE_FAILED);
+              }
               notify("Product deleted.");
               onDone();
             }}
