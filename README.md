@@ -9,6 +9,17 @@ npm run dev
 
 Other commands: `npm test`, `npm run typecheck`, `npm run build`.
 
+## Offline and sync
+
+**Status: planned, not built yet.** Today all data stays in this browser and nothing is sent to a server.
+
+The requirement is an offline-safe POS with our own Postgres server as the main store:
+
+- While the remote database is reachable, changes sync to it.
+- While it is unreachable, the till keeps working and saves everything to a local database on the device.
+- When the connection returns, the saved changes are pushed to the remote database automatically.
+
+
 ## Keys
 
 | Key | Action |
