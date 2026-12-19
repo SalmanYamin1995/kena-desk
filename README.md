@@ -30,11 +30,7 @@ PostgreSQL.
 
 ## How offline works
 
-```
-Till (browser)                        Your server
-screens -> IndexedDB + queue  ----->  Next.js API -> PostgreSQL
-                              <-----  product catalogue
-```
+![The till saves to IndexedDB and a queue, uploads queued changes to the Next.js API and PostgreSQL on your server, and receives the product catalogue back](docs/images/how-offline-works.svg)
 
 - Every change is saved on the till first, together with a queue entry, then uploaded at once if possible.
 - While the server or database is unreachable, the queue waits. It is sent in order when the connection returns.

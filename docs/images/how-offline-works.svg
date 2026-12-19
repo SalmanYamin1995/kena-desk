@@ -1,0 +1,62 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="880" height="300" viewBox="0 0 880 300" role="img" aria-labelledby="title desc" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif">
+  <title id="title">How offline works</title>
+  <desc id="desc">On the till, in the browser, screens save to IndexedDB and a queue. The queue uploads to the Next.js API on your server, which stores it in PostgreSQL. The product catalogue comes back from the server to the till.</desc>
+  <defs>
+    <marker id="up" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M0 0 L10 5 L0 10 z" fill="#34d399"/>
+    </marker>
+    <marker id="down" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M0 0 L10 5 L0 10 z" fill="#60a5fa"/>
+    </marker>
+    <marker id="step" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M0 0 L10 5 L0 10 z" fill="#8b949e"/>
+    </marker>
+  </defs>
+
+  <rect width="880" height="300" rx="14" fill="#0d1117"/>
+
+  <!-- Till and server groups -->
+  <g fill="#161b22" stroke="#30363d">
+    <rect x="24" y="24" width="300" height="252" rx="12"/>
+    <rect x="556" y="24" width="300" height="252" rx="12"/>
+  </g>
+  <g fill="#e6edf3" font-size="16" font-weight="600">
+    <text x="44" y="56">Till <tspan fill="#8b949e" font-weight="400">(browser)</tspan></text>
+    <text x="576" y="56">Your server</text>
+  </g>
+
+  <!-- Nodes -->
+  <g fill="#21262d" stroke="#484f58">
+    <rect x="54" y="78" width="240" height="60" rx="10"/>
+    <rect x="54" y="190" width="240" height="60" rx="10" stroke="#34d399"/>
+    <rect x="586" y="78" width="240" height="60" rx="10"/>
+    <rect x="586" y="190" width="240" height="60" rx="10"/>
+  </g>
+  <g text-anchor="middle" fill="#e6edf3" font-size="15" font-weight="600">
+    <text x="174" y="104">Screens</text>
+    <text x="174" y="216">IndexedDB + queue</text>
+    <text x="706" y="104">Next.js API</text>
+    <text x="706" y="216">PostgreSQL</text>
+  </g>
+  <g text-anchor="middle" fill="#8b949e" font-size="12">
+    <text x="174" y="124">sell, refund, stock</text>
+    <text x="174" y="236">saved on the till first</text>
+    <text x="706" y="124">receives uploads</text>
+    <text x="706" y="236">your database</text>
+  </g>
+
+  <!-- Steps inside each side -->
+  <g stroke="#8b949e" stroke-width="2" fill="none">
+    <path d="M174 142 V184" marker-end="url(#step)"/>
+    <path d="M706 142 V184" marker-end="url(#step)"/>
+  </g>
+
+  <!-- Sync between the two sides -->
+  <path d="M298 206 C 440 206, 440 96, 580 96" fill="none" stroke="#34d399" stroke-width="2.5" marker-end="url(#up)"/>
+  <path d="M582 122 C 462 122, 462 232, 300 232" fill="none" stroke="#60a5fa" stroke-width="2.5" stroke-dasharray="7 6" marker-end="url(#down)"/>
+
+  <g text-anchor="middle" font-size="13">
+    <text x="440" y="70" fill="#34d399" font-weight="600">queued changes</text>
+    <text x="440" y="266" fill="#60a5fa" font-weight="600">product catalogue</text>
+  </g>
+</svg>
