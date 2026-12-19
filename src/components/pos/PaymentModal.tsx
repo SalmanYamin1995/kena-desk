@@ -2,11 +2,13 @@
 
 import { useState } from "react";
 import { Banknote, CreditCard, Plus, Smartphone, Trash2, X } from "lucide-react";
+import { normalizePhone } from "@/lib/customer";
 import { parseTaka, taka } from "@/lib/money";
 import { cartTotals, settle } from "@/lib/pricing";
 import { useStore } from "@/store/store";
 import { useUi } from "@/store/ui";
 import { Button, Dialog, Kbd } from "../ui";
+import { CustomerPhone } from "./CustomerPhone";
 
 const NOTES = [10, 20, 50, 100, 200, 500, 1000];
 const PROVIDERS = ["bKash", "Nagad", "Rocket", "Other QR"];
@@ -31,6 +33,7 @@ export function PaymentModal() {
   const [cardRef, setCardRef] = useState("");
   const [mfsProvider, setProvider] = useState(PROVIDERS[0]);
   const [mfsRef, setMfsRef] = useState("");
+  const [phone, setPhone] = useState("");
   const [saving, setSaving] = useState(false);
   const [failed, setFailed] = useState(false);
 
@@ -41,6 +44,7 @@ export function PaymentModal() {
   const result = settle(total, tender);
   const error = invalid ? "Amounts must be numbers, like 250 or 250.50." : result.error;
   const ready = !invalid && result.ok;
+  const badPhone = Boolean(phone.trim()) && !normalizePhone(phone);
   const unused = METHODS.filter((m) => !rows.includes(m.id));
 
   const setAmount = (method: Method, value: string) => setText((t) => ({ ...t, [method]: value }));
@@ -76,7 +80,7 @@ export function PaymentModal() {
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
-    if (!ready || saving) return;
+    if (!ready || badPhone || saving) return;
     setSaving(true);
     setFailed(false);
     try {
@@ -84,6 +88,7 @@ export function PaymentModal() {
         cardRef: tender.card ? cardRef.trim() : "",
         mfsProvider: tender.mfs ? mfsProvider : "",
         mfsRef: tender.mfs ? mfsRef.trim() : "",
+        phone: normalizePhone(phone) ?? undefined,
       });
       closePayment();
       if (sale) showReceipt(sale.id);
@@ -115,6 +120,8 @@ export function PaymentModal() {
             </p>
           </div>
         </div>
+
+        <CustomerPhone value={phone} onChange={setPhone} />
 
         <div className="divide-y divide-line">
           {rows.map((method) => {
@@ -196,7 +203,7 @@ export function PaymentModal() {
         <div className="border-t border-line p-5">
           {error && <p role="alert" className="mb-2 text-sm font-medium text-danger">{error}</p>}
           {failed && <p role="alert" className="mb-2 text-sm font-medium text-danger">Could not save the sale. It was not completed.</p>}
-          <Button type="submit" variant="primary" className="h-14 w-full text-lg font-semibold" disabled={!ready || saving}>
+          <Button type="submit" variant="primary" className="h-14 w-full text-lg font-semibold" disabled={!ready || badPhone || saving}>
             Complete sale <Kbd>Enter</Kbd>
           </Button>
         </div>

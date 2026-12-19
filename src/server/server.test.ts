@@ -5,6 +5,7 @@ import type { Op, OpBody } from "@/lib/sync/ops";
 import type { Product, Sale } from "@/lib/types";
 import { applyOps } from "./apply";
 import { catalog } from "./catalog";
+import { customerPurchases } from "./customer";
 import type { Db } from "./db";
 import { addTill, authenticate, setupInfo } from "./tills";
 
@@ -97,6 +98,22 @@ describe("applying entries", () => {
     const first = await catalog(db, 0);
     expect(first.products).toHaveLength(1);
     expect((await catalog(db, first.revision)).products).toBeUndefined();
+  });
+});
+
+describe("customers", () => {
+  it("totals one number's purchases across tills, without refunded sales", async () => {
+    const buy = (invoice: string, phone?: string) => {
+      const o = sale("p", invoice) as Extract<Op, { type: "sale" }>;
+      o.data.sale.phone = phone;
+      return o;
+    };
+    const first = buy("INV-T1-261219-0001", "01712345678");
+    await applyOps(db, "T1", [first, buy("INV-T1-261219-0002")]);
+    await applyOps(db, "T2", [buy("INV-T2-261219-0001", "01712345678"), buy("INV-T2-261219-0002", "01712345678")]);
+    await applyOps(db, "T1", [op({ type: "refund", data: { saleId: first.data.sale.id, lines: [], at: new Date().toISOString(), shiftId: "s" } })]);
+    expect(await customerPurchases(db, "01712345678")).toEqual({ count: 2, total: 200 });
+    expect(await customerPurchases(db, "01999999999")).toEqual({ count: 0, total: 0 });
   });
 });
 

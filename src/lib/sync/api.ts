@@ -1,3 +1,4 @@
+import type { Purchases } from "@/lib/customer";
 import type { Till } from "@/lib/local/db";
 import type { Product } from "@/lib/types";
 import type { Op, OpResult } from "./ops";
@@ -54,6 +55,9 @@ export const httpApi = (till: Credentials): Api => ({
     (await call<{ results: OpResult[] }>(till, "/api/ops", (b) => Array.isArray(b?.results), { ops })).results,
   catalog: (since) => call<Catalog>(till, `/api/catalog?since=${since}`, (b) => Number.isInteger(b?.revision)),
 });
+
+export const requestPurchases = (till: Credentials, phone: string) =>
+  call<Purchases>(till, "/api/customer", (b) => Number.isInteger(b?.count) && Number.isInteger(b?.total), { phone });
 
 export const requestSetup = (till: Credentials) =>
   call<SetupInfo>(till, "/api/setup", (b) => typeof b?.code === "string" && Array.isArray(b?.products), {});
