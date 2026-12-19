@@ -47,7 +47,7 @@ You need Node.js 20.9 or later and a PostgreSQL server.
 **1. Get the code and install**
 
 ```
-git clone <this repository's URL> kena-desk
+git clone https://github.com/SalmanYamin1995/kena-desk.git
 cd kena-desk
 npm install
 ```
