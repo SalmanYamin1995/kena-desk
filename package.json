@@ -9,7 +9,8 @@
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
     "db:setup": "tsx --env-file-if-exists=.env --env-file-if-exists=.env.local scripts/db-setup.ts",
-    "till:add": "tsx --env-file-if-exists=.env --env-file-if-exists=.env.local scripts/till-add.ts"
+    "till:add": "tsx --env-file-if-exists=.env --env-file-if-exists=.env.local scripts/till-add.ts",
+    "postbuild": "node scripts/build-sw.mjs"
   },
   "dependencies": {
     "geist": "^1.10.0",

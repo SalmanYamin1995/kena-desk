@@ -51,6 +51,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         await useStore.getState().hydrate();
         setReady(true);
         startSync();
+        if (process.env.NODE_ENV === "production") navigator.serviceWorker?.register("/sw.js").catch(console.error);
       })
       .catch((error) => {
         console.error(error);
