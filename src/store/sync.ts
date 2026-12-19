@@ -1,7 +1,7 @@
 import { create } from "zustand";
 import * as db from "@/lib/local/db";
 import { httpApi } from "@/lib/sync/api";
-import { syncOnce, type SyncState } from "@/lib/sync/engine";
+import { markStale, syncOnce, type SyncState } from "@/lib/sync/engine";
 import { type Rejected, type SyncMark, syncMarks } from "@/lib/sync/ops";
 import { useStore } from "./store";
 
@@ -80,6 +80,13 @@ export function startSync() {
     }
   });
   void syncNow();
+}
+
+export async function discardEntry(id: string) {
+  await db.discardRejected(id);
+  markStale();
+  await counts();
+  await syncNow();
 }
 
 export async function retryEntry(id: string) {

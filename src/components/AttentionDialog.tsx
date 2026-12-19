@@ -1,9 +1,10 @@
 "use client";
 
 import { X } from "lucide-react";
+import { useState } from "react";
 import type { Op } from "@/lib/sync/ops";
 import { useStore } from "@/store/store";
-import { retryEntry, useSync } from "@/store/sync";
+import { discardEntry, retryEntry, useSync } from "@/store/sync";
 import { Button, Dialog } from "./ui";
 
 function describe(op: Op, productName: (id: string) => string) {
@@ -22,6 +23,7 @@ function describe(op: Op, productName: (id: string) => string) {
 export function AttentionDialog({ onClose }: { onClose: () => void }) {
   const attention = useSync((s) => s.attention);
   const products = useStore((s) => s.products);
+  const [confirming, setConfirming] = useState<string | null>(null);
   const name = (id: string) => products.find((p) => p.id === id)?.name ?? "a removed product";
 
   return (
@@ -38,7 +40,18 @@ export function AttentionDialog({ onClose }: { onClose: () => void }) {
               <p className="font-medium">{describe(op, name)}</p>
               <p className="text-danger">{reason}</p>
             </div>
-            <Button onClick={() => void retryEntry(op.id)}>Try again</Button>
+            <div className="flex shrink-0 gap-2">
+              <Button onClick={() => void retryEntry(op.id)}>Try again</Button>
+              {op.type !== "sale" && op.type !== "refund" && (
+                <Button
+                  variant="danger"
+                  onBlur={() => setConfirming(null)}
+                  onClick={() => (confirming === op.id ? void discardEntry(op.id) : setConfirming(op.id))}
+                >
+                  {confirming === op.id ? "Press again" : "Discard"}
+                </Button>
+              )}
+            </div>
           </li>
         ))}
       </ul>

@@ -7,6 +7,9 @@ export type SyncState = "synced" | "offline" | "setup";
 /** Set after a rejection, so the server's version replaces what this till shows. */
 let stale = false;
 
+/** Makes the next pass download the whole catalogue, undoing what was only ever local. */
+export const markStale = () => void (stale = true);
+
 /** Uploads everything waiting, then downloads the catalogue if it changed. */
 export async function syncOnce(api: Api): Promise<SyncState> {
   try {

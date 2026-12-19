@@ -148,6 +148,14 @@ export function retryRejected(id: string): Promise<void> {
   });
 }
 
+/** Gives up on a rejected entry. A sale or refund records money, so those are always kept. */
+export function discardRejected(id: string): Promise<void> {
+  return write(async (tx) => {
+    const type = (await tx.objectStore("attention").get(id))?.op.type;
+    if (type && type !== "sale" && type !== "refund") await tx.objectStore("attention").delete(id);
+  });
+}
+
 export function raiseOpSeq(atLeast: number): Promise<void> {
   return write(async (tx) => {
     const meta = tx.objectStore("meta");
