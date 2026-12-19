@@ -9,7 +9,7 @@ import type { CartLine, Discount, HeldCart, Paisa, Product, Sale, Shift, Tender 
 export type { HeldCart };
 
 export type ProductDraft = Omit<Product, "id">;
-export type PaymentRefs = Pick<Sale, "cardRef" | "mfsProvider" | "mfsRef">;
+export type PaymentRefs = Pick<Sale, "cardRef" | "mfsProvider" | "mfsRef" | "phone">;
 
 interface State {
   products: Product[];

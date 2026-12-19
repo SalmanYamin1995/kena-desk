@@ -36,9 +36,9 @@ async function apply(db: Db, till: string, op: Op) {
       check(sale && Array.isArray(sale.lines) && sale.totals, "sale");
       await bumpCatalog(db);
       await db.query(
-        "insert into sales (id, till, invoice, at, cashier, customer, total, data) values ($1,$2,$3,$4,$5,$6,$7,$8)",
+        "insert into sales (id, till, invoice, at, cashier, customer, total, data, phone) values ($1,$2,$3,$4,$5,$6,$7,$8,$9)",
         [text(sale.id, "sale id"), till, text(sale.invoice, "invoice"), sale.at, sale.cashier, sale.customer,
-          int(sale.totals.total, "total"), JSON.stringify(sale)],
+          int(sale.totals.total, "total"), JSON.stringify(sale), sale.phone ?? null],
       );
       for (const [i, line] of sale.lines.entries()) {
         const productId = text(line.productId, "product");

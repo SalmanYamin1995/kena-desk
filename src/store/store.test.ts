@@ -71,6 +71,12 @@ describe("sales", () => {
     expect(first().stock).toBe(before - 1);
     expect(s().cart).toHaveLength(0);
   });
+  it("keeps the customer's phone number with the sale", async () => {
+    s().addToCart(first().id);
+    const sale = await s().completeSale({ cash: 1_000_000, card: 0, mfs: 0 }, { cardRef: "", mfsProvider: "", mfsRef: "", phone: "01712345678" });
+    expect(sale!.phone).toBe("01712345678");
+    expect((await db.pendingOps())[0]).toMatchObject({ data: { sale: { phone: "01712345678" } } });
+  });
   it("refuses underpayment", async () => {
     s().addToCart(first().id);
     expect(await pay(1)).toBeNull();

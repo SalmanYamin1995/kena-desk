@@ -37,6 +37,7 @@ export function ReceiptView({ sale }: { sale: Sale }) {
       <Row label="Date" value={new Date(sale.at).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" })} />
       <Row label="Cashier" value={sale.cashier} />
       <Row label="Customer" value={sale.customer} />
+      {sale.phone && <Row label="Phone" value={sale.phone} />}
       <Rule />
       {sale.lines.map((line) => {
         const a = lineAmounts(line);

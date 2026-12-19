@@ -44,6 +44,10 @@ create table if not exists sales (
   received_at timestamptz not null default now()
 );
 
+-- Added after the first tables; safe to run again on an existing database.
+alter table sales add column if not exists phone text;
+create index if not exists sales_phone on sales (phone) where phone is not null;
+
 create table if not exists sale_lines (
   sale_id text not null references sales (id),
   line integer not null,

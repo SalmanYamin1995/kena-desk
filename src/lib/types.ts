@@ -62,6 +62,8 @@ export interface Sale {
   at: string;
   cashier: string;
   customer: string;
+  /** Digits only; absent when the customer gave none. */
+  phone?: string;
   lines: CartLine[];
   totals: Totals;
   /** What the customer handed over per method. */

@@ -33,7 +33,7 @@ export function SalesTable({ sales }: { sales: Sale[] }) {
           <tr key={s.id} className="[&>td]:px-3 [&>td]:py-1.5">
             <td className="num whitespace-nowrap">{s.invoice}</td>
             <td className="num whitespace-nowrap">{new Date(s.at).toLocaleString("en-GB", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" })}</td>
-            <td>{s.customer}</td>
+            <td>{s.customer}{s.phone && <span className="num block text-xs text-muted">{s.phone}</span>}</td>
             <td>{methods(s)}</td>
             <td><SyncMark id={s.id} /></td>
             <td className="num text-right">{s.totals.items}</td>
