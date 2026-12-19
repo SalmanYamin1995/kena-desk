@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Product } from "@/lib/types";
-import { type Op, type OpBody, rebase } from "./ops";
+import { type Op, type OpBody, rebase, syncMarks } from "./ops";
 
 const p: Product = { id: "p", name: "Rice", sku: "R1", barcode: "1000", category: "Groceries", price: 100, vatRate: 0, stock: 8, lowStockAt: 2 };
 let seq = 0;
@@ -30,5 +30,16 @@ describe("rebase", () => {
     const server = [{ ...p }];
     rebase(server, [sold(2)], []);
     expect(server[0].stock).toBe(8);
+  });
+});
+
+describe("syncMarks", () => {
+  it("marks what each unsent entry is about", () => {
+    const refund = op({ type: "refund", data: { saleId: "s1", lines: [], at: "", shiftId: "h" } });
+    const open = op({ type: "shift.open", data: { shift: { id: "h" } as never } });
+    expect(syncMarks([refund, open, put("q", "Oil"), stock("p", 1)], [])).toEqual({ s1: "waiting", h: "waiting", q: "waiting", p: "waiting" });
+  });
+  it("lets a rejection outrank a waiting entry", () => {
+    expect(syncMarks([stock("p", 1)], [{ op: stock("p", 2), reason: "x" }])).toEqual({ p: "attention" });
   });
 });

@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { parseTaka, taka } from "@/lib/money";
 import { expectedCash, useStore } from "@/store/store";
+import { SyncMark } from "../SyncMark";
 import { Button } from "../ui";
 import { SAVE_FAILED, useUi } from "@/store/ui";
 
@@ -30,7 +31,7 @@ export function ShiftReconciliation() {
 
   return (
     <section className="rounded-lg border border-line bg-card p-4">
-      <h2 className="font-semibold">Cash drawer</h2>
+      <h2 className="flex items-center justify-between gap-2 font-semibold">Cash drawer <SyncMark id={shift.id} /></h2>
       {shift.closedAt ? (
         <form
           className="mt-3 space-y-3"
@@ -92,7 +93,7 @@ export function ShiftReconciliation() {
           <ul className="max-h-40 space-y-1 overflow-y-auto text-sm">
             {pastShifts.map((s) => (
               <li key={s.id} className="flex justify-between gap-2">
-                <span className="text-muted">{new Date(s.closedAt!).toLocaleString("en-GB", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" })}, {s.cashier}</span>
+                <span className="text-muted">{new Date(s.closedAt!).toLocaleString("en-GB", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" })}, {s.cashier} <SyncMark id={s.id} quiet /></span>
                 <Variance value={(s.countedCash ?? 0) - (s.expectedCash ?? 0)} />
               </li>
             ))}

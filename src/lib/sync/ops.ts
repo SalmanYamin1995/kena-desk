@@ -58,3 +58,26 @@ export function rebase(server: Product[], pending: Op[], attention: Rejected[]):
   for (const op of [...pending].sort((a, b) => a.seq - b.seq)) apply(products, op);
   return [...products.values()];
 }
+
+export type SyncMark = "waiting" | "attention";
+
+/** The sale, product or shift an entry is about. */
+function subject(op: Op): string {
+  switch (op.type) {
+    case "sale": return op.data.sale.id;
+    case "refund": return op.data.saleId;
+    case "stock":
+    case "product.delete": return op.data.productId;
+    case "product.put": return op.data.product.id;
+    case "shift.open":
+    case "shift.close": return op.data.shift.id;
+  }
+}
+
+/** Ids with changes the server does not have yet. Anything absent is synced. */
+export function syncMarks(pending: Op[], attention: Rejected[]): Record<string, SyncMark> {
+  const marks: Record<string, SyncMark> = {};
+  for (const op of pending) marks[subject(op)] = "waiting";
+  for (const { op } of attention) marks[subject(op)] = "attention";
+  return marks;
+}

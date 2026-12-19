@@ -9,6 +9,7 @@ import type { Category, Product } from "@/lib/types";
 import { matchProducts } from "@/lib/catalog";
 import { useStore } from "@/store/store";
 import { SAVE_FAILED, useUi } from "@/store/ui";
+import { SyncMark } from "../SyncMark";
 import { Button, Dialog, PageHeader, StockDot } from "../ui";
 
 export function InventoryTable() {
@@ -56,7 +57,7 @@ export function InventoryTable() {
                   <td className="num text-right">{taka(p.price)}</td>
                   <td className="num text-right">{p.vatRate}%</td>
                   <td className="num text-right">
-                    <span className="inline-flex items-center gap-2"><span className={p.stock < 0 ? "text-danger" : ""}>{p.stock}</span> <StockDot stock={p.stock} lowStockAt={p.lowStockAt} /></span>
+                    <span className="inline-flex items-center gap-2"><SyncMark id={p.id} quiet /><span className={p.stock < 0 ? "text-danger" : ""}>{p.stock}</span> <StockDot stock={p.stock} lowStockAt={p.lowStockAt} /></span>
                   </td>
                   <td className="text-right">
                     <Button className="w-11 px-0" aria-label={`Edit ${p.name}`} onClick={() => setEditing(p)}><Pencil size={15} /></Button>

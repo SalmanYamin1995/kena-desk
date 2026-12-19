@@ -6,6 +6,7 @@ import { taka } from "@/lib/money";
 import type { Sale } from "@/lib/types";
 import { useStore } from "@/store/store";
 import { SAVE_FAILED, useUi } from "@/store/ui";
+import { SyncMark } from "../SyncMark";
 import { Button } from "../ui";
 
 const methods = (s: Sale) =>
@@ -23,7 +24,7 @@ export function SalesTable({ sales }: { sales: Sale[] }) {
     <table className="w-full text-sm">
       <thead className="border-b border-line text-left text-muted">
         <tr className="[&>th]:px-3 [&>th]:py-2.5 [&>th]:font-medium">
-          <th>Invoice</th><th>Time</th><th>Customer</th><th>Paid by</th>
+          <th>Invoice</th><th>Time</th><th>Customer</th><th>Paid by</th><th>Server</th>
           <th className="!text-right">Items</th><th className="!text-right">Total</th><th><span className="sr-only">Actions</span></th>
         </tr>
       </thead>
@@ -34,6 +35,7 @@ export function SalesTable({ sales }: { sales: Sale[] }) {
             <td className="num whitespace-nowrap">{new Date(s.at).toLocaleString("en-GB", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" })}</td>
             <td>{s.customer}</td>
             <td>{methods(s)}</td>
+            <td><SyncMark id={s.id} /></td>
             <td className="num text-right">{s.totals.items}</td>
             <td className={`num text-right font-semibold ${s.refundedAt ? "text-muted line-through" : ""}`}>{taka(s.totals.total)}</td>
             <td>
